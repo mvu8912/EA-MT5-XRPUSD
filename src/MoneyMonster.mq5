@@ -135,6 +135,8 @@ double         g_dynamicATRThresholdFactor = 0.75; // Effective ATR Threshold Fa
 bool           g_apply_loss_multiplier = false; // Flag to apply loss multiplier on next trade
 string         g_log_file_name = "MoneyMonster.log"; // Log file name
 double         g_risk_reward_ratio = 3.0; // Default reward/risk ratio (e.g. 3.0 for 1:3)
+
+bool BACKTESTING = MQLInfoInteger(MQL_TESTER) > 0 ? true: false;
 //+------------------------------------------------------------------+
 //| Centralized debug print to avoid duplicate consecutive messages   |
 //| and write the latest status to a dedicated log file.             |
@@ -408,7 +410,7 @@ void CalculateVolumeProfile() {
       level_volumes[i] = 0;
    }
    // Collect volume data with safety checks
-   double volume_array[];
+   long volume_array[];
    double open_array[];
    double close_array[];
    // Properly resize arrays first
@@ -1059,7 +1061,7 @@ void ExecuteTrade(ENUM_TRADE_SIGNAL signal) {
    bool trade_placed = false;
    int attempts = 0;
    int max_attempts = 4;
-   double slippage = 3; // Initial slippage in points
+   ulong slippage = 3; // Initial slippage in points
    while (!trade_placed && attempts < max_attempts) {
       attempts++;
       Trade.SetDeviationInPoints(slippage);
@@ -1202,7 +1204,7 @@ void ManagePositions() {
             double adjusted_sl = g_positions[i].entry_price + commission_fee;
             
             // Make sure we don't set SL too close to current price (broker restrictions)
-            double stopLevelPoints = SymbolInfoInteger(_Symbol, SYMBOL_TRADE_STOPS_LEVEL);
+            long stopLevelPoints = SymbolInfoInteger(_Symbol, SYMBOL_TRADE_STOPS_LEVEL);
             double stopLevelPrice = stopLevelPoints * g_point;
             double min_sl = SymbolInfoDouble(_Symbol, SYMBOL_BID) - stopLevelPrice;
             if (adjusted_sl > min_sl) adjusted_sl = min_sl;
@@ -1233,7 +1235,7 @@ void ManagePositions() {
             // Only move SL up, never down (one-direction trailing)
             if (newSL > g_positions[i].current_sl) {
                // Make sure we don't set SL too close to current price (broker restrictions)
-               double stopLevelPoints = SymbolInfoInteger(_Symbol, SYMBOL_TRADE_STOPS_LEVEL);
+               long stopLevelPoints = SymbolInfoInteger(_Symbol, SYMBOL_TRADE_STOPS_LEVEL);
                double stopLevelPrice = stopLevelPoints * g_point;
                double min_sl = SymbolInfoDouble(_Symbol, SYMBOL_BID) - stopLevelPrice;
                if (newSL > min_sl) newSL = min_sl;
@@ -1287,7 +1289,7 @@ void ManagePositions() {
             double new_sl = MathMin(g_positions[i].entry_price, current_price - distance);
             new_sl = MathMax(new_sl, g_positions[i].original_sl);
             // --- FIX: Enforce StopLevel ---
-            double stopLevelPoints = SymbolInfoInteger(_Symbol, SYMBOL_TRADE_STOPS_LEVEL);
+            long stopLevelPoints = SymbolInfoInteger(_Symbol, SYMBOL_TRADE_STOPS_LEVEL);
             double stopLevelPrice = stopLevelPoints * g_point;
             double min_sl = SymbolInfoDouble(_Symbol, SYMBOL_BID) - stopLevelPrice;
             if (new_sl > min_sl) new_sl = min_sl;
@@ -1308,7 +1310,7 @@ void ManagePositions() {
             double adjusted_sl = g_positions[i].entry_price - commission_fee;
             
             // Make sure we don't set SL too close to current price (broker restrictions)
-            double stopLevelPoints = SymbolInfoInteger(_Symbol, SYMBOL_TRADE_STOPS_LEVEL);
+            long stopLevelPoints = SymbolInfoInteger(_Symbol, SYMBOL_TRADE_STOPS_LEVEL);
             double stopLevelPrice = stopLevelPoints * g_point;
             double max_sl = SymbolInfoDouble(_Symbol, SYMBOL_ASK) + stopLevelPrice;
             if (adjusted_sl < max_sl) adjusted_sl = max_sl;
@@ -1339,7 +1341,7 @@ void ManagePositions() {
             // Only move SL down, never up (one-direction trailing)
             if (newSL < g_positions[i].current_sl) {
                // Make sure we don't set SL too close to current price (broker restrictions)
-               double stopLevelPoints = SymbolInfoInteger(_Symbol, SYMBOL_TRADE_STOPS_LEVEL);
+               long stopLevelPoints = SymbolInfoInteger(_Symbol, SYMBOL_TRADE_STOPS_LEVEL);
                double stopLevelPrice = stopLevelPoints * g_point;
                double max_sl = SymbolInfoDouble(_Symbol, SYMBOL_ASK) + stopLevelPrice;
                if (newSL < max_sl) newSL = max_sl;
@@ -1392,7 +1394,7 @@ void ManagePositions() {
             double new_sl = MathMax(g_positions[i].entry_price, current_price + distance);
             new_sl = MathMin(new_sl, g_positions[i].original_sl);
             // --- FIX: Enforce StopLevel ---
-            double stopLevelPoints = SymbolInfoInteger(_Symbol, SYMBOL_TRADE_STOPS_LEVEL);
+            long stopLevelPoints = SymbolInfoInteger(_Symbol, SYMBOL_TRADE_STOPS_LEVEL);
             double stopLevelPrice = stopLevelPoints * g_point;
             double max_sl = SymbolInfoDouble(_Symbol, SYMBOL_ASK) + stopLevelPrice;
             if (new_sl < max_sl) new_sl = max_sl;
@@ -1597,6 +1599,7 @@ void CustomizeChart() {
 //| Create information panel                                         |
 //+------------------------------------------------------------------+
 void CreatePanel() {
+   if (BACKTESTING) return;
    // Delete panel if it exists
    ObjectDelete(0, g_panel_name);
    // Delete all possible label lines to avoid overlap
@@ -1638,6 +1641,7 @@ void CreatePanel() {
 //| Update information panel                                         |
 //+------------------------------------------------------------------+
 void UpdatePanel() {
+   if (BACKTESTING) return;
    // Remove all previous label lines
    for (int i = 0; i < 20; i++) {
       string obj_name = g_panel_name + "_Text_" + IntegerToString(i);
@@ -1716,7 +1720,7 @@ bool ModifyStopLoss(ulong ticket, double new_sl, ENUM_POSITION_TYPE pos_type, do
    double current_tp = PositionGetDouble(POSITION_TP);
    double current_bid = SymbolInfoDouble(_Symbol, SYMBOL_BID);
    double current_ask = SymbolInfoDouble(_Symbol, SYMBOL_ASK);
-   double stop_level_points = SymbolInfoInteger(_Symbol, SYMBOL_TRADE_STOPS_LEVEL);
+   long stop_level_points = SymbolInfoInteger(_Symbol, SYMBOL_TRADE_STOPS_LEVEL);
    double stop_level_price = stop_level_points * g_point;
    new_sl = NormalizeDouble(new_sl, g_digits);
    if (pos_type == POSITION_TYPE_BUY) {
@@ -2081,7 +2085,7 @@ void OnTradeTransaction(const MqlTradeTransaction& trans,
                         const MqlTradeResult& result) {
    ENUM_TRADE_TRANSACTION_TYPE type=trans.type;
    if (type==TRADE_TRANSACTION_DEAL_ADD) {
-      long     deal_ticket = trans.deal;
+      ulong     deal_ticket = trans.deal;
       long     deal_magic = HistoryDealGetInteger(deal_ticket, DEAL_MAGIC);
       string   deal_symbol = HistoryDealGetString(deal_ticket, DEAL_SYMBOL);
       double   deal_profit = HistoryDealGetDouble(deal_ticket, DEAL_PROFIT);
